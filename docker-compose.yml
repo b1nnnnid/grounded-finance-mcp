@@ -1,0 +1,33 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: gfm
+      POSTGRES_PASSWORD: gfm
+      POSTGRES_DB: gfm
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gfm -d gfm"]
+      interval: 3s
+      retries: 20
+
+  app:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://gfm:gfm@db:5432/gfm
+      VECTOR_STORE: pgvector
+    ports:
+      - "8000:8000"
+    volumes:
+      - cache:/app/data/cache
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  cache:
