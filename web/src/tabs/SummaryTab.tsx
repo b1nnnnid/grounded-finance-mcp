@@ -49,7 +49,7 @@ export function SummaryTab({ sel }: { sel: Selection }) {
                   {(["current", "previous"] as const).map((w) => {
                     const a = pick(l, w);
                     return (
-                      <td key={w} className="num" title={a ? `${a.amount_won}원 (근거 ${a.evidence_id})` : ""}>
+                      <td key={w} className="num" title={a ? `${a.amount_won}원 / ${a.amount_kr} (근거 ${a.evidence_id})` : ""}>
                         {a ? `${a.amount_eok}억 원` : "-"}
                       </td>
                     );
@@ -85,8 +85,8 @@ export function SummaryTab({ sel }: { sel: Selection }) {
             <YAxis tickFormatter={(v: number) => v.toLocaleString("ko-KR")} />
             <Tooltip formatter={(v: number) => `${v.toLocaleString("ko-KR")}억 원`} />
             <Legend />
-            <Bar dataKey={`당기 ${periods.cur ?? ""}`} fill="#1f4e79" />
-            <Bar dataKey={`전기 ${periods.prev ?? ""}`} fill="#9aa7b4" />
+            <Bar isAnimationActive={false} dataKey={`당기 ${periods.cur ?? ""}`} fill="#1f4e79" />
+            <Bar isAnimationActive={false} dataKey={`전기 ${periods.prev ?? ""}`} fill="#9aa7b4" />
           </BarChart>
         </ResponsiveContainer>
       </div>

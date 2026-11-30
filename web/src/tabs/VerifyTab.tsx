@@ -16,10 +16,13 @@ export function VerifyTab({ sel }: { sel: Selection }) {
       const f = await api.financials(sel.company, sel.year, sel.report, sel.fs);
       const rev = f.accounts.find((a) => a.label === "매출액" && a.which === "current");
       const rate = f.metrics.find((m) => m.label === "영업이익률");
-      const fake = rate ? (rate.value + 1.7).toFixed(1) : "12.5";
+      const fake = rate ? (rate.value + 1.7).toFixed(1) : "12.5"; // 일부러 틀린 값
+      const net = f.accounts.find((a) => a.label === "당기순이익" && a.which === "current");
       setText(
-        `${sel.company}의 ${sel.year}년 매출액은 ${rev?.amount_eok ?? "-"}억 원입니다. ` +
-          `영업이익률은 ${rate?.percent ?? "-"}%로, 일부 보도에서는 ${fake}%로 알려졌습니다. 시장 점유율은 23.5%입니다.`,
+        `${sel.company}의 ${sel.year}년 매출액은 ${rev?.amount_kr ?? "-"}입니다. ` +
+          `영업이익률은 ${rate?.percent ?? "-"}%로, 일부 보도에서는 ${fake}%로 알려졌습니다. ` +
+          (net ? `영업이익이 ${net.amount_kr}이라는 글도 있습니다. ` : "") +
+          "시장 점유율은 23.5%입니다.",
       );
     } catch (e) {
       setError(errorText(e));

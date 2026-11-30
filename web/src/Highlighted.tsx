@@ -33,14 +33,18 @@ export function Highlighted({ text, result }: { text: string; result: Verificati
       <div className="answer">{parts}</div>
       <p className="small muted">
         숫자 {spans.length}개 중 {result.verified.length}개는 원천 값과 일치(초록 밑줄), {result.unverified.length}개는
-        원천에 없음(빨간 밑줄). 숫자를 누르면 근거가 보입니다.
+        불일치(빨간 밑줄). 숫자를 누르면 근거가 보입니다.
       </p>
       {chosen && (
         <div className="box small">
           {chosen.pass ? (
             <Evidence span={chosen as VerifiedSpan} />
           ) : (
-            <p>"{chosen.text}"는 이번 조회에서 도구가 돌려준 원천 값 어디에도 없습니다.</p>
+            <p>
+              "{chosen.text}": {chosen.reason && chosen.reason !== "원천 값에 없음"
+                ? chosen.reason
+                : "이번 조회에서 도구가 돌려준 원천 값 어디에도 없습니다."}
+            </p>
           )}
         </div>
       )}
@@ -64,7 +68,7 @@ function Evidence({ span }: { span: VerifiedSpan }) {
 export function VerificationTable({ result }: { result: Verification }) {
   const rows = [
     ...result.verified.map((v) => ({ ...v, pass: true })),
-    ...result.unverified.map((u) => ({ ...u, pass: false, evidence_id: "", label: "" })),
+    ...result.unverified.map((u) => ({ ...u, pass: false, evidence_id: "", label: u.reason ?? "" })),
   ].sort((a, b) => a.start - b.start);
   return (
     <table>
@@ -73,8 +77,10 @@ export function VerificationTable({ result }: { result: Verification }) {
         {rows.map((r, i) => (
           <tr key={i}>
             <td>{r.text}</td>
-            <td className={r.pass ? "status-pass" : "status-fail"}>{r.pass ? "일치" : "원천에 없음"}</td>
-            <td>{r.pass ? `${r.evidence_id} ${r.label}` : "-"}</td>
+            <td className={r.pass ? "status-pass" : "status-fail"}>
+              {r.pass ? "일치" : r.label && r.label !== "원천 값에 없음" ? "다른 계정의 값" : "원천에 없음"}
+            </td>
+            <td className={r.pass ? "" : "small"}>{r.pass ? `${r.evidence_id} ${r.label}` : r.label || "-"}</td>
           </tr>
         ))}
       </tbody>

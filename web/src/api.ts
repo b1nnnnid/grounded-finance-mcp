@@ -4,7 +4,7 @@ export type Company = { corp_code: string; corp_name: string; stock_code: string
 
 export type Account = {
   evidence_id: string; label: string; period: string; which: "current" | "previous";
-  value: number; amount_won: string; amount_eok: string;
+  value: number; amount_won: string; amount_eok: string; amount_kr: string;
 };
 export type Metric = { evidence_id: string; label: string; percent: string; value: number };
 export type Source = { company: string; year: number; report: string; fs_div: string; rcept_no: string; url: string };
@@ -18,7 +18,7 @@ export type TrendPoint = {
 
 export type Disclosure = { date: string; title: string; filer: string; rcept_no: string; url: string };
 
-export type Span = { text: string; start: number; end: number };
+export type Span = { text: string; start: number; end: number; reason?: string };
 export type VerifiedSpan = Span & { evidence_id: string; label: string; source_url: string; calc?: string | null };
 export type Verification = { passed: boolean; verified: VerifiedSpan[]; unverified: Span[]; guide: string };
 
