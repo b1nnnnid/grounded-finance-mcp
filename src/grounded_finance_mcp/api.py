@@ -39,7 +39,7 @@ def rag():
         try:
             _state["rag"] = get_rag()
         except Exception as e:  # DB 연결 실패, 키 없음 등
-            raise HTTPException(503, f"원문 검색(RAG)을 준비하지 못했습니다: {e}") from e
+            raise HTTPException(503, f"원문 검색(RAG)을 준비하지 못했습니다: {type(e).__name__}: {e}") from e
     return _state["rag"]
 
 
@@ -51,6 +51,39 @@ async def _ambiguous(_: Request, e: AmbiguousCompany):
 @app.exception_handler(DartError)
 async def _dart(_: Request, e: DartError):
     return JSONResponse(status_code=502, content={"detail": str(e)})
+
+
+def _openai_message(e: Exception) -> str | None:
+    """OpenAI 오류를 사람이 읽을 수 있는 원인으로 바꾼다. OpenAI 오류가 아니면 None."""
+    try:
+        import openai
+    except ImportError:
+        return None
+    if isinstance(e, openai.AuthenticationError):
+        return "OpenAI 인증 실패: .env의 OPENAI_API_KEY가 비었거나 잘못됐습니다."
+    if isinstance(e, openai.RateLimitError):
+        if "insufficient_quota" in str(e):
+            return "OpenAI 크레딧 부족: platform.openai.com의 Billing에서 결제 수단과 크레딧을 확인하세요."
+        return "OpenAI 호출 한도 초과: 잠시 뒤 다시 시도하세요."
+    if isinstance(e, openai.NotFoundError):
+        return f"OpenAI 모델을 찾지 못했습니다(LLM_MODEL, EMBEDDING_MODEL 확인): {e}"
+    if isinstance(e, openai.APIConnectionError):
+        return "OpenAI 서버에 연결하지 못했습니다. 네트워크나 방화벽을 확인하세요."
+    if isinstance(e, openai.OpenAIError):
+        return f"OpenAI 오류: {e}"
+    return None
+
+
+@app.exception_handler(Exception)
+async def _unhandled(_: Request, e: Exception):
+    """원인을 숨기지 않고 화면과 서버 로그에 남긴다(로컬 데모용)."""
+    import logging
+    import traceback
+    msg = _openai_message(e)
+    if msg:
+        return JSONResponse(status_code=502, content={"detail": msg})
+    logging.getLogger("grounded_finance").error("처리하지 못한 오류\n%s", traceback.format_exc())
+    return JSONResponse(status_code=500, content={"detail": f"서버 오류 {type(e).__name__}: {e}"})
 
 
 # ---------------------------------------------------------------- 조회
