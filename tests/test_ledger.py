@@ -55,3 +55,36 @@ def test_same_value_prefers_context():
     lg.add("영업이익 전년 대비 증감률", Decimal("-8.0"), "%", {})
     r = verify("영업이익은 전년 대비 8.0% 줄었고, 영업이익률은 8.0%입니다.", lg)
     assert [v["label"] for v in r["verified"]] == ["영업이익 전년 대비 증감률", "영업이익률"]
+
+
+def test_number_of_other_account_is_rejected():
+    lg = Ledger()
+    lg.add("영업이익(제 57 기)", Decimal("43601051000000"), "원", {})
+    lg.add("당기순이익(제 57 기)", Decimal("45206805000000"), "원", {})
+    r = verify("영업이익은 43조 6,011억 원입니다. 일부 보도에서는 영업이익이 45조 원을 넘었다고 전했습니다.", lg)
+    assert [v["text"] for v in r["verified"]] == ["43조 6,011억 원"]
+    bad = r["unverified"][0]
+    assert bad["text"] == "45조 원" and "당기순이익" in bad["reason"]
+
+
+def test_unit_error_is_rejected():
+    lg = Ledger()
+    lg.add("영업이익(제 57 기)", Decimal("43601051000000"), "원", {})
+    assert not verify("영업이익은 43,601억 원입니다.", lg)["passed"]  # 실제 실행에서 LLM이 낸 10배 단위 오류
+
+
+def test_won_kr_format_round_trips():
+    from grounded_finance_mcp.ledger import won_kr
+    lg = Ledger()
+    for v in ["43601051000000", "333605938000000", "276000000000", "99999990000000"]:
+        lg.add("x", Decimal(v), "원", {})
+        assert verify(f"값은 {won_kr(Decimal(v))}입니다.", lg)["passed"], won_kr(Decimal(v))
+
+
+def test_clause_is_not_split_inside_numbers():
+    lg = Ledger()
+    lg.add("매출액(제 57 기)", Decimal("333605938000000"), "원", {})
+    lg.add("매출액 전년 대비 증감률", Decimal("10.9"), "%", {})
+    lg.add("영업이익 전년 대비 증감률", Decimal("10.9"), "%", {})
+    r = verify("매출액은 333조 6,059억 원으로 전년 대비 10.9% 늘었습니다.", lg)
+    assert r["passed"] and r["verified"][1]["label"] == "매출액 전년 대비 증감률"

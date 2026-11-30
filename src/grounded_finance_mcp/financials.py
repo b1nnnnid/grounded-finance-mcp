@@ -7,6 +7,7 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 
 from .dart_client import disclosure_url
+from .ledger import won_kr
 
 # 화면에 보여 줄 핵심 계정. DART 계정명이 회사마다 조금 달라 후보를 둔다.
 KEY_ACCOUNTS = {
@@ -103,10 +104,11 @@ def build_report(rows: list[dict], ledger, company: dict, year: int, report: str
             period = a[f"{which}_period"]
             ev_id = ledger.add(f"{label}({period})", v, "원", source)
             items.append({"evidence_id": ev_id, "label": label, "period": period, "which": which,
-                          "value": int(v), "amount_won": f"{v:,.0f}", "amount_eok": f"{to_eok(v):,}"})
+                          "value": int(v), "amount_won": f"{v:,.0f}", "amount_eok": f"{to_eok(v):,}",
+                          "amount_kr": won_kr(v)})
     metrics = []
     for label, v in derive_metrics(accounts).items():
         ev_id = ledger.add(label, v, "%", {**source, "calc": "코드로 계산"})
         metrics.append({"evidence_id": ev_id, "label": label, "percent": f"{v}", "value": float(v)})
     return {"ok": True, "source": source, "available_fs": available_fs(rows), "accounts": items, "metrics": metrics,
-            "rule": "이 값들만 인용하세요. 직접 계산한 숫자는 verify_answer에서 걸러집니다."}
+            "rule": "금액은 amount_kr 표기를, 비율은 percent에 %를 붙여 그대로 인용하세요. 직접 계산한 숫자는 검증에서 걸러집니다."}

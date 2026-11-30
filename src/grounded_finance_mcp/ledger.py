@@ -100,9 +100,58 @@ def extract_mentions(text: str) -> list[Mention]:
     return mentions
 
 
+# 답변에서 숫자 바로 앞에 나오는 계정 이름 -> 근거 장부의 계정 이름
+ACCOUNT_ALIASES = {
+    "영업이익률": "영업이익률", "부채비율": "부채비율",
+    "당기순이익": "당기순이익", "순이익": "당기순이익",
+    "영업이익": "영업이익", "매출액": "매출액", "매출": "매출액",
+    "자산총계": "자산총계", "자산": "자산총계", "부채총계": "부채총계", "부채": "부채총계",
+    "자본총계": "자본총계", "자본": "자본총계",
+}
+
+
+def _clause(window: str) -> str:
+    # 쉼표나 마침표로 절을 나누되, 6,059나 13.1처럼 숫자 안의 기호에서는 나누지 않는다
+    return re.split(r"[,.](?!\d)|\n", window)[-1]
+
+
+def account_in_context(window: str) -> str | None:
+    """같은 절에서 숫자에 가장 가까이 나온 계정 이름을 찾는다(겹치면 긴 이름 우선: 영업이익률 > 영업이익)."""
+    clause = _clause(window)
+    best, best_key = None, (-1, -1)
+    for alias, canonical in ACCOUNT_ALIASES.items():
+        i = clause.rfind(alias)
+        if i < 0:
+            continue
+        key = (i + len(alias), len(alias))
+        if key > best_key:
+            best, best_key = canonical, key
+    return best
+
+
+def _belongs(label: str, account: str) -> bool:
+    if not label.startswith(account):
+        return False
+    return not (account == "영업이익" and label.startswith("영업이익률"))
+
+
+def won_kr(value: Decimal) -> str:
+    """원 단위 값을 '43조 6,011억 원'처럼 읽기 쉬운 표기로(억 미만 반올림). 검증기는 이 표기를 원천 값과 일치로 본다."""
+    v = Decimal(value)
+    sign = "-" if v < 0 else ""
+    v = abs(v)
+    if v < UNIT_VALUE["억"]:
+        return f"{sign}{v:,.0f}원"
+    eok_total = int((v / UNIT_VALUE["억"]).quantize(Decimal(1), ROUND_HALF_UP))
+    jo, eok = divmod(eok_total, 10000)
+    if jo == 0:
+        return f"{sign}{eok:,}억 원"
+    return f"{sign}{jo}조 {eok:,}억 원" if eok else f"{sign}{jo}조 원"
+
+
 def _best_by_context(candidates: list[Evidence], window: str) -> Evidence:
     """같은 값이 여러 근거에 있을 때(예: 영업이익률 8.0%와 영업이익 증감률 -8.0%), 숫자 바로 앞 문맥에 근거 이름이 더 많이 나오는 쪽을 고른다."""
-    window = re.split(r"[,.\n]", window)[-1]  # 같은 절 안의 문맥만 본다
+    window = _clause(window)  # 같은 절 안의 문맥만 본다
 
     def score(e: Evidence) -> int:
         if e.label in window:
@@ -118,14 +167,24 @@ def _best_by_context(candidates: list[Evidence], window: str) -> Evidence:
 def verify(text: str, ledger: Ledger) -> dict:
     verified, unverified = [], []
     for mention in extract_mentions(text):
+        window = text[max(0, mention.start - 40):mention.start]
         candidates = [e for e in ledger.items() if e.unit == mention.unit and mention.matches(e.value)]
-        match = _best_by_context(candidates, text[max(0, mention.start - 30):mention.start]) if candidates else None
         span = {"text": mention.raw, "start": mention.start, "end": mention.end}
+        account = account_in_context(window)
+        reason = "원천 값에 없음"
+        if account and candidates:
+            same = [e for e in candidates if _belongs(e.label, account)]
+            if not same:
+                # 숫자는 원천 어딘가에 있지만, 문맥상 가리키는 계정의 값이 아니다
+                others = ", ".join(sorted({e.label for e in candidates}))
+                reason = f"문맥상 {account} 값인데 원천의 {account} 값과 다름(같은 숫자는 {others}에 있음)"
+            candidates = same
+        match = _best_by_context(candidates, window) if candidates else None
         if match:
             verified.append({**span, "evidence_id": match.id, "label": match.label,
                              "source_url": match.source.get("url"), "calc": match.source.get("calc")})
         else:
-            unverified.append(span)
+            unverified.append({**span, "reason": reason, "account": account})
     return {
         "passed": not unverified,
         "verified": verified,
