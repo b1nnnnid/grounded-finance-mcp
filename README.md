@@ -1,98 +1,117 @@
 # grounded-finance-mcp
 
-상장사 공시 숫자는 **DART 원천에서 그대로** 가져오고, LLM은 **설명만** 하게 만드는 작은 MCP 서버입니다.
-LLM이 쓴 답변의 숫자를 원천 값과 대조하는 **숫자 대조 검증기**를 함께 둡니다.
+상장사 공시를 설명하는 AI 서비스에서 **LLM이 숫자를 지어내지 못하게** 만든 프로젝트입니다.
 
-## 왜 만들었나
-금융 정보 서비스에서 LLM이 숫자를 그럴듯하게 틀리면 사용자는 그 숫자로 판단합니다.
-그래서 역할을 나눴습니다.
+- 금액은 **DART 원천 값**을 그대로 쓰고, 비율과 증감률은 **서버 코드**가 계산합니다.
+- 이유와 배경은 **공시 원문 검색(RAG)**으로 찾은 문단을 출처와 함께 인용합니다.
+- LLM은 이 근거를 받아 **설명만** 합니다.
+- 답변 속 숫자는 **숫자 대조 검증기**가 원천 값과 비교합니다. 원천에 없는 숫자가 있으면 다시 쓰게 하고, 그래도 틀리면 답변을 보류합니다.
 
-| 역할 | 담당 |
-|---|---|
-| 금액 (매출액, 영업이익 등) | DART OpenAPI 원천 값을 그대로 |
-| 비율과 증감률 (영업이익률, 부채비율, 전년 대비) | 서버 코드가 계산 |
-| 용어와 배경 설명 | 직접 정리한 지식베이스(큐레이션, 벡터 검색 아님) |
-| 문장으로 풀어 설명 | LLM |
-| 답변 속 숫자가 원천에 있는지 확인 | 숫자 대조 검증기 (`verify_answer`) |
+같은 기능을 **MCP 서버**(Claude Desktop 등 AI 앱에서 도구로 사용)와 **웹 화면**(FastAPI + React)으로 제공합니다.
 
 ## 구조
 
 ```mermaid
 flowchart LR
-    U[사용자 질문] --> L[LLM 클라이언트<br/>Claude Desktop 등]
-    L -- MCP 도구 호출 --> S[grounded-finance MCP 서버]
-    S --> D[(DART OpenAPI<br/>공시, 주요계정)]
-    S --> K[(지식베이스<br/>knowledge.json)]
-    S --> C[파생 지표 계산<br/>financials.py]
-    D --> G[근거 장부<br/>ledger.py]
-    C --> G
-    L -- 답변 초안 --> V[verify_answer]
-    V -- 장부와 대조 --> G
-    V -- 통과/미검증 숫자 --> L
+    subgraph 사용
+        W[웹 화면<br/>React + TypeScript]
+        M[AI 앱<br/>Claude Desktop 등]
+    end
+    W -- REST --> A[FastAPI<br/>api.py]
+    M -- MCP --> S[MCP 서버<br/>server.py]
+    A --> C[core.py<br/>조회, 계산, 검증]
+    S --> C
+    A --> AG[llm.py<br/>질의 에이전트]
+    AG --> C
+    AG --> R
+    S --> R[rag.py<br/>원문 검색]
+    C --> D[(DART OpenAPI<br/>주요계정, 공시 목록)]
+    R --> D2[(DART 공시 원문)]
+    R --> V[(PostgreSQL + pgvector)]
+    C --> L[ledger.py<br/>근거 장부, 숫자 대조]
 ```
 
-## 도구
-
-| 도구 | 하는 일 |
+| 모듈 | 역할 |
 |---|---|
-| `find_company(name)` | 회사명으로 DART 회사 코드 찾기 |
-| `list_disclosures(company, days)` | 최근 공시 목록과 원문 링크 |
-| `get_key_financials(company, year, report)` | 핵심 재무 수치(원천)와 코드로 계산한 지표. 모든 숫자를 근거 장부에 등록 |
-| `search_knowledge(query)` | 공시 용어 설명, 뉴스 요약 검색 |
-| `verify_answer(answer)` | 답변의 숫자를 근거 장부와 대조해 미검증 숫자를 돌려줌 |
+| `dart_client.py` | DART 호출과 응답 캐시(같은 조회는 다시 부르지 않음) |
+| `financials.py` | 핵심 계정 추출(연결/별도), 영업이익률, 부채비율, 전년 대비 증감률 계산 |
+| `ledger.py` | 도구가 돌려준 숫자를 근거 장부에 등록하고, 답변 숫자를 같은 자릿수로 반올림해 대조 |
+| `core.py` | MCP와 웹이 함께 쓰는 서비스 계층. 장부는 호출하는 쪽이 넘김(MCP는 대화 단위, 웹은 요청 단위) |
+| `rag.py` | 사업보고서 원문을 섹션별로 나누고(표 제외) 임베딩해 pgvector에 저장, 검색, 검색 평가 |
+| `llm.py` | OpenAI 도구 호출 루프, 자동 숫자 검증, 1회 재작성, 실패 시 보류 |
+| `api.py` | FastAPI REST API와 빌드한 웹 화면 서빙 |
+| `server.py` | MCP 서버(도구 6개) |
+| `web/` | React + TypeScript + Vite + Recharts 화면 |
 
-검증 규칙: 원천 값을 답변과 같은 자릿수로 반올림했을 때 같으면 통과입니다.
-예를 들어 원천이 3,450,000,000,000원이면 `3조 4,500억 원`, `3.5조 원`은 통과하고 `3.4조 원`은 차단됩니다.
+## 화면
 
-## 실행 (Windows)
+| 탭 | 내용 |
+|---|---|
+| 재무 요약 | 핵심 계정 표(원천 값), 코드로 계산한 지표와 계산식, 당기와 전기 막대 차트. 연도, 보고서 종류, 연결/별도 전환 |
+| 추이 | 최근 3~7년 실적 선 차트, 영업이익률과 부채비율 차트, 연도별 표 |
+| 공시 | 최근 공시 목록. 기간, 공시 유형, 제목으로 거르기 |
+| 숫자 검증 | 문장을 붙여 넣으면 숫자마다 일치(초록 밑줄)와 원천에 없음(빨간 밑줄) 표시. 숫자를 누르면 근거 |
+| AI 질의 | LLM 답변, 자동 검증 결과, 인용한 원문 문단, 도구 호출과 재작성 과정 |
+| 원문 검색 | 사업보고서 색인, 벡터 검색 결과와 유사도, 검색 평가(적중률, MRR) |
 
-```powershell
-cd <이 폴더>
-python -m venv .venv
-.venv\Scripts\activate
-pip install -e .[dev]
-copy .env.example .env      # .env를 열어 DART_API_KEY 입력
+## 실행
+
+### 준비
+1. [opendart.fss.or.kr](https://opendart.fss.or.kr)에서 DART 인증키를 발급합니다.
+2. [platform.openai.com](https://platform.openai.com)에서 OpenAI API 키를 발급합니다(AI 질의와 임베딩에 사용).
+3. `.env.example`을 `.env`로 복사하고 두 키를 넣습니다.
+
+### 방법 1: Docker로 한 번에 실행 (권장)
+```bash
+docker compose up --build
 ```
+http://localhost:8000 에서 화면이 열립니다. PostgreSQL(pgvector)과 앱이 함께 뜹니다.
 
-DART 인증키는 [opendart.fss.or.kr](https://opendart.fss.or.kr)에서 회원가입 후 무료로 발급합니다.
-
-### 1) LLM 없이 데모
-```powershell
-python scripts\demo_offline.py                 # 테스트용 가짜 데이터
-set DART_OFFLINE=0
-python scripts\demo_offline.py 삼성전자 2025     # 실제 공시 데이터
+### 방법 2: DB만 Docker, 앱은 로컬에서
+```bash
+docker compose up -d db
+python -m venv myvenv && source myvenv/Scripts/activate   # Windows Git Bash
+pip install -e ".[dev]"
+grounded-finance-web
 ```
+Docker가 없으면 `.env`에서 `VECTOR_STORE=memory`로 두면 파일에 저장하는 간이 저장소로 동작합니다.
+`web/dist`에 빌드한 화면이 들어 있어 Node.js 없이도 화면이 뜹니다. 화면을 고칠 때만 `cd web && npm install && npm run dev`를 씁니다.
 
-### 2) 테스트
-```powershell
-python -m pytest -q
-```
+### 처음 써 볼 순서
+1. 회사(예: 삼성전자)와 사업연도를 고르고 재무 요약, 추이, 공시 탭을 봅니다.
+2. 원문 검색 탭에서 사업보고서를 색인합니다.
+3. AI 질의 탭에서 "영업이익이 줄었다면 그 이유는?"처럼 묻습니다.
+4. `data/rag_eval.json`의 회사를 색인한 회사로 맞추고, 원문 검색 탭에서 검색 평가를 실행합니다.
 
-### 3) Claude Desktop에 연결
+### MCP 서버를 Claude Desktop에 연결
 `%APPDATA%\Claude\claude_desktop_config.json`에 추가한 뒤 Claude Desktop을 다시 시작합니다.
-
 ```json
 {
   "mcpServers": {
     "grounded-finance": {
-      "command": "<이 폴더>\\.venv\\Scripts\\grounded-finance-mcp.exe"
+      "command": "<이 폴더>\\myvenv\\Scripts\\grounded-finance-mcp.exe"
     }
   }
 }
 ```
 
-질문 예: "삼성전자 2025년 사업보고서 기준 영업이익률과 부채비율을 알려 주고, 숫자는 검증해 줘."
+### 테스트
+```bash
+python -m pytest -q
+```
+테스트는 네트워크 없이 `tests/fixtures`의 가짜 데이터, 간이 임베딩, 가짜 LLM으로 돕니다.
+pgvector 저장소 테스트는 `TEST_DATABASE_URL`을 지정했을 때만 실행됩니다.
 
-## 지식베이스에 뉴스 추가
-`data/knowledge.json`의 `news_template` 형식으로 `entries`에 넣습니다.
-기사 본문은 복사하지 않고 제목, 언론사, 날짜, 링크와 직접 쓴 요약만 넣습니다. 숫자는 요약에 넣지 않습니다.
+## 설계에서 정한 것
+- **숫자의 출처를 하나로:** 금액은 주요계정 API, 비율은 서버 계산만 씁니다. 원문 RAG는 서술 근거로만 쓰고, 원문의 표는 색인하지 않습니다.
+- **검증 기준:** 원천 값을 답변과 같은 자릿수로 반올림해 같으면 일치입니다. 원천이 3,450,000,000,000원이면 `3조 4,500억 원`, `3.5조 원`은 일치하고 `3.4조 원`은 불일치입니다.
+- **같은 값이 여러 근거에 있을 때:** 숫자 바로 앞 문맥에 나오는 계정 이름으로 근거를 고릅니다(예: 영업이익률 8.0%와 영업이익 증감률 -8.0%).
+- **실패 처리:** 검증 실패 시 미검증 숫자를 알려 주고 1회 재작성, 그래도 실패하면 답변을 내보내지 않고 보류합니다.
+- **회사 특정:** 회사명이 여러 회사와 겹치면 추측하지 않고 후보를 돌려줍니다.
 
 ## 한계
-- 단위가 없는 숫자(예: `2024`, `3개`)는 검사하지 않습니다. 서버 지침으로 숫자에 단위를 붙이게 합니다.
-- 증가/감소 방향(부호)은 검사하지 않습니다. `5.5% 감소`를 `5.5% 증가`로 써도 숫자 자체는 통과합니다.
-- 근거 장부는 서버 프로세스 메모리에 있어, 서버를 다시 시작하면 비워집니다.
-- 지식베이스는 직접 고른 항목을 키워드로 찾는 방식이며, 벡터 검색(RAG)이 아닙니다.
+- 단위가 없는 숫자(`2024`, `3개`)는 검사하지 않고, 증가와 감소 방향(부호)은 검사하지 않습니다.
+- 사업연도가 12월에 끝나는 회사의 사업보고서만 색인 대상으로 찾습니다.
+- 금융회사는 DART 계정 이름이 달라 일부 계정이 비어 나올 수 있습니다.
+- 검색 평가는 직접 정한 질문과 정답 섹션 기준이며, 질문 수가 적습니다.
 - `tests/fixtures`의 회사와 숫자는 테스트용 가짜 데이터입니다.
-
-## AI 도구 활용
-이 저장소는 AI 코딩 도구(Claude)를 활용해 구현했습니다. 설계 원칙(숫자는 원천에서, 계산은 코드로, LLM은 설명만, 답변 숫자 대조)과 검증 기준은 작성자가 정했고, 실제 공시 데이터로 동작을 직접 확인했습니다.
