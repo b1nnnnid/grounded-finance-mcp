@@ -13,16 +13,17 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from dataclasses import dataclass, field
 
 from . import knowledge
 from .core import AmbiguousCompany, Service
 from .dart_client import DartError
-from .ledger import Ledger, verify
+from .ledger import Ledger, verify, won_kr
 
 SYSTEM_PROMPT = """당신은 상장사 공시를 설명하는 도우미입니다. 다음 규칙을 반드시 지키세요.
 1. 금액과 비율은 get_key_financials 결과에 있는 값만 쓰세요. 직접 계산하거나 추정한 숫자를 쓰지 마세요.
-2. 숫자에는 단위(원, 억 원, 조 원, %)를 붙이세요. 금액은 억 원 단위로 쓰면 읽기 쉽습니다.
+2. 금액은 도구 결과의 amount_kr 표기(예: 43조 6,011억 원)를 그대로 옮겨 쓰고, 비율은 percent 값에 %를 붙이세요. 단위를 바꿔 쓰지 마세요.
 3. 이유와 배경은 search_filings로 찾은 공시 원문을 근거로 쓰고, 문장 끝에 [C1]처럼 인용 번호를 붙이세요. 원문에 없는 이유를 지어내지 마세요.
 4. 원문 문단 속 숫자는 인용하지 마세요. 숫자는 1번 규칙을 따릅니다.
 5. 근거가 부족하면 모른다고 답하세요.
@@ -114,6 +115,13 @@ def make_llm(**kw):
     return ScriptedChat(**kw) if os.getenv("LLM_PROVIDER", "openai") == "scripted" else OpenAIChat()
 
 
+def _evidence_list(ledger: Ledger, limit: int = 24) -> str:
+    items = []
+    for e in ledger.items()[:limit]:
+        items.append(f"{e.label} {won_kr(e.value) if e.unit == '원' else f'{e.value}%'}")
+    return "; ".join(items)
+
+
 class Agent:
     def __init__(self, service: Service, rag=None, llm=None, max_steps: int = 6):
         self.service, self.rag, self.llm, self.max_steps = service, rag, llm, max_steps
@@ -165,13 +173,15 @@ class Agent:
             if result["passed"] or attempts > 1:
                 break
             bad = ", ".join(u["text"] for u in result["unverified"])
+            reasons = "; ".join(f"{u['text']}: {u.get('reason', '원천 값에 없음')}" for u in result["unverified"])
             trace.append({"tool": "verify_answer", "arguments": {"미검증": bad}, "ok": False})
             messages.append({"role": "user", "content":
-                             f"다음 숫자는 원천 도구 결과에 없습니다: {bad}. 이 숫자를 빼거나 도구 결과 값으로 고쳐 답변을 다시 쓰세요."})
+                             f"다음 숫자는 원천 도구 결과에 없습니다: {reasons}. "
+                             f"이 숫자를 빼거나 아래 원천 값 표기를 그대로 써서 답변을 다시 쓰세요.\n원천 값: {_evidence_list(ledger)}"})
         if result is None:
             return {"status": "error", "message": "답변을 만들지 못했습니다.", "trace": trace}
         trace.append({"tool": "verify_answer", "arguments": {}, "ok": result["passed"]})
-        used = {c["cite_id"] for c in citations if f"[{c['cite_id']}]" in draft}
+        used = {c["cite_id"] for c in citations if re.search(rf"\[\s*{c['cite_id']}\s*\]", draft)}
         return {"status": "passed" if result["passed"] else "blocked",
                 "answer": draft, "retried": attempts > 1, "verification": result, "trace": trace,
                 "citations": [{**c, "used": c["cite_id"] in used} for c in citations],
