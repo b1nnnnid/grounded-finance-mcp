@@ -58,7 +58,7 @@ export function TrendTab({ sel }: { sel: Selection }) {
                 <Tooltip formatter={(v: number) => `${fmt(v)}억 원`} />
                 <Legend />
                 {SERIES.filter((s) => shown.includes(s.key)).map((s) => (
-                  <Line key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                  <Line isAnimationActive={false} key={s.key} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={{ r: 3 }} connectNulls />
                 ))}
               </LineChart>
             </ResponsiveContainer>
@@ -73,8 +73,8 @@ export function TrendTab({ sel }: { sel: Selection }) {
                 <YAxis yAxisId="r" orientation="right" />
                 <Tooltip formatter={(v: number) => `${fmt(v)}%`} />
                 <Legend />
-                <Line yAxisId="l" dataKey="영업이익률" stroke="#1f4e79" strokeWidth={2} dot={{ r: 3 }} connectNulls />
-                <Line yAxisId="r" dataKey="부채비율" stroke="#9aa7b4" strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                <Line isAnimationActive={false} yAxisId="l" dataKey="영업이익률" stroke="#1f4e79" strokeWidth={2} dot={{ r: 3 }} connectNulls />
+                <Line isAnimationActive={false} yAxisId="r" dataKey="부채비율" stroke="#9aa7b4" strokeWidth={2} dot={{ r: 3 }} connectNulls />
               </LineChart>
             </ResponsiveContainer>
           </div>

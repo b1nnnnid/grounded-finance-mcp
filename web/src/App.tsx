@@ -16,6 +16,12 @@ const YEARS = Array.from({ length: 8 }, (_, i) => THIS_YEAR - 1 - i);
 export default function App() {
   const [config, setConfig] = useState<Config | null>(null);
   const [tab, setTab] = useState<(typeof TABS)[number]>("재무 요약");
+  // 한 번 연 탭은 숨기기만 하고 내리지 않는다. 다른 탭에 다녀와도 조회 결과와 입력이 그대로 남는다.
+  const [visited, setVisited] = useState<string[]>(["재무 요약"]);
+  const open = (t: (typeof TABS)[number]) => {
+    setTab(t);
+    setVisited((v) => (v.includes(t) ? v : [...v, t]));
+  };
   const [sel, setSel] = useState<Selection | null>(null);
   const [query, setQuery] = useState("");
   const [candidates, setCandidates] = useState<Company[]>([]);
@@ -108,20 +114,21 @@ export default function App() {
 
       <div className="tabs">
         {TABS.map((t) => (
-          <button key={t} className={t === tab ? "active" : ""} onClick={() => setTab(t)}>{t}</button>
+          <button key={t} className={t === tab ? "active" : ""} onClick={() => open(t)}>{t}</button>
         ))}
       </div>
 
-      {sel && (
-        <div>
-          {tab === "재무 요약" && <SummaryTab sel={sel} />}
-          {tab === "추이" && <TrendTab sel={sel} />}
-          {tab === "공시" && <DisclosuresTab sel={sel} />}
-          {tab === "숫자 검증" && <VerifyTab sel={sel} />}
-          {tab === "AI 질의" && <AskTab sel={sel} config={config} />}
-          {tab === "원문 검색" && <RagTab sel={sel} />}
-        </div>
-      )}
+      {sel &&
+        TABS.filter((t) => visited.includes(t)).map((t) => (
+          <div key={t} style={{ display: t === tab ? "block" : "none" }}>
+            {t === "재무 요약" && <SummaryTab sel={sel} />}
+            {t === "추이" && <TrendTab sel={sel} />}
+            {t === "공시" && <DisclosuresTab sel={sel} />}
+            {t === "숫자 검증" && <VerifyTab sel={sel} />}
+            {t === "AI 질의" && <AskTab sel={sel} config={config} />}
+            {t === "원문 검색" && <RagTab sel={sel} />}
+          </div>
+        ))}
     </div>
   );
 }
