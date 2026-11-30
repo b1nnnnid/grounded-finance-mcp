@@ -1,0 +1,34 @@
+{
+ "cases": [
+  {
+   "question": "영업이익이 줄어든 이유는 무엇인가요?",
+   "company": "테스트전자",
+   "expected_section": "영업실적 분석"
+  },
+  {
+   "question": "주요 원재료와 가격 변동은?",
+   "company": "테스트전자",
+   "expected_section": "원재료"
+  },
+  {
+   "question": "환율 위험은 어떻게 관리하나요?",
+   "company": "테스트전자",
+   "expected_section": "위험관리"
+  },
+  {
+   "question": "주요 제품은 무엇인가요?",
+   "company": "테스트전자",
+   "expected_section": "주요 제품"
+  },
+  {
+   "question": "자산과 부채가 늘어난 이유는?",
+   "company": "테스트전자",
+   "expected_section": "재무상태"
+  },
+  {
+   "question": "자기주식 취득은 어떻게 진행되고 있나요?",
+   "company": "테스트전자",
+   "expected_section": "공시내용 진행"
+  }
+ ]
+}

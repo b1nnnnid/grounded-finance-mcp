@@ -1,0 +1,55 @@
+{
+ "_how_to_use": "사업보고서 목차는 금융감독원 서식으로 정해져 있어 섹션 이름이 회사마다 거의 같습니다. company를 색인한 회사로 바꾸고, 질문과 정답 섹션을 직접 고쳐 쓰세요. expected_section은 섹션 경로에 포함되어야 할 글자입니다.",
+ "cases": [
+  {
+   "question": "이 회사의 주요 제품과 서비스는 무엇인가요?",
+   "company": "삼성전자",
+   "expected_section": "주요 제품"
+  },
+  {
+   "question": "주요 원재료와 가격 변동은 어떤가요?",
+   "company": "삼성전자",
+   "expected_section": "원재료"
+  },
+  {
+   "question": "환율 변동 위험은 어떻게 관리하나요?",
+   "company": "삼성전자",
+   "expected_section": "위험관리"
+  },
+  {
+   "question": "연구개발 활동과 주요 계약은 무엇인가요?",
+   "company": "삼성전자",
+   "expected_section": "연구개발"
+  },
+  {
+   "question": "매출과 수주 상황은 어떤가요?",
+   "company": "삼성전자",
+   "expected_section": "매출 및 수주"
+  },
+  {
+   "question": "경영진은 당기 영업실적을 어떻게 분석했나요?",
+   "company": "삼성전자",
+   "expected_section": "경영진단"
+  },
+  {
+   "question": "회사는 어떤 사업을 하고 있나요?",
+   "company": "삼성전자",
+   "expected_section": "사업의 개요"
+  },
+  {
+   "question": "생산설비 투자 현황은 어떤가요?",
+   "company": "삼성전자",
+   "expected_section": "생산설비"
+  },
+  {
+   "question": "유동성과 자금 조달은 어떤 상황인가요?",
+   "company": "삼성전자",
+   "expected_section": "경영진단"
+  },
+  {
+   "question": "배당 정책은 어떻게 되나요?",
+   "company": "삼성전자",
+   "expected_section": "배당"
+  }
+ ]
+}

@@ -37,7 +37,8 @@ def test_end_to_end_verify():
 
 def test_disclosures_have_links():
     r = server.list_disclosures("테스트전자")
-    assert r["count"] == 3 and r["disclosures"][0]["url"].startswith("https://dart.fss.or.kr")
+    assert len(r["disclosures"]) == 5 and r["disclosures"][0]["url"].startswith("https://dart.fss.or.kr")
+    assert len(server.list_disclosures("테스트전자", kind="A")["disclosures"]) == 3
 
 
 def test_knowledge_search():
