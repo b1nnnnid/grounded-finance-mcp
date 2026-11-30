@@ -1,0 +1,17 @@
+[
+ {
+  "corp_code": "00000001",
+  "corp_name": "테스트전자",
+  "stock_code": "000001"
+ },
+ {
+  "corp_code": "00000002",
+  "corp_name": "테스트전자부품",
+  "stock_code": "000002"
+ },
+ {
+  "corp_code": "00000003",
+  "corp_name": "가상금융지주",
+  "stock_code": "000003"
+ }
+]
