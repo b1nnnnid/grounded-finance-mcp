@@ -1,8 +1,11 @@
 .env
 .venv/
 venv/
+myvenv/
 __pycache__/
 *.pyc
 .pytest_cache/
 data/cache/
-myvenv/
+web/node_modules/
+*.egg-info/
+*.tsbuildinfo
