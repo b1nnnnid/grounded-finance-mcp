@@ -37,9 +37,15 @@ def _round(v: Decimal, places: int = 1) -> Decimal:
     return v.quantize(q, rounding=ROUND_HALF_UP)
 
 
-def pick_key_accounts(rows: list[dict]) -> dict:
-    """연결재무제표(CFS)를 우선 쓰고, 없으면 별도(OFS)를 쓴다."""
-    fs = "CFS" if any(r.get("fs_div") == "CFS" for r in rows) else "OFS"
+def available_fs(rows: list[dict]) -> list[str]:
+    return [f for f in ("CFS", "OFS") if any(r.get("fs_div") == f for r in rows)]
+
+
+def pick_key_accounts(rows: list[dict], fs: str | None = None) -> dict:
+    """fs를 지정하지 않으면 연결재무제표(CFS)를 우선 쓰고, 없으면 별도(OFS)를 쓴다."""
+    avail = available_fs(rows)
+    if fs not in avail:
+        fs = avail[0] if avail else "CFS"
     rows = [r for r in rows if r.get("fs_div") == fs]
     picked = {}
     for label, names in KEY_ACCOUNTS.items():
@@ -79,9 +85,9 @@ def to_eok(v: Decimal) -> Decimal:
     return _round(v / Decimal(100_000_000))
 
 
-def build_report(rows: list[dict], ledger, company: dict, year: int, report: str) -> dict:
+def build_report(rows: list[dict], ledger, company: dict, year: int, report: str, fs: str | None = None) -> dict:
     """핵심 수치와 파생 지표를 만들고, 모든 숫자를 근거 장부(ledger)에 등록한다."""
-    picked = pick_key_accounts(rows)
+    picked = pick_key_accounts(rows, fs)
     accounts = picked["accounts"]
     if not accounts:
         return {"ok": False, "message": "해당 기간의 주요계정 데이터가 없습니다."}
@@ -96,11 +102,11 @@ def build_report(rows: list[dict], ledger, company: dict, year: int, report: str
                 continue
             period = a[f"{which}_period"]
             ev_id = ledger.add(f"{label}({period})", v, "원", source)
-            items.append({"evidence_id": ev_id, "label": label, "period": period,
-                          "amount_won": f"{v:,.0f}", "amount_eok": f"{to_eok(v):,}"})
+            items.append({"evidence_id": ev_id, "label": label, "period": period, "which": which,
+                          "value": int(v), "amount_won": f"{v:,.0f}", "amount_eok": f"{to_eok(v):,}"})
     metrics = []
     for label, v in derive_metrics(accounts).items():
         ev_id = ledger.add(label, v, "%", {**source, "calc": "코드로 계산"})
-        metrics.append({"evidence_id": ev_id, "label": label, "percent": f"{v}"})
-    return {"ok": True, "source": source, "accounts": items, "metrics": metrics,
+        metrics.append({"evidence_id": ev_id, "label": label, "percent": f"{v}", "value": float(v)})
+    return {"ok": True, "source": source, "available_fs": available_fs(rows), "accounts": items, "metrics": metrics,
             "rule": "이 값들만 인용하세요. 직접 계산한 숫자는 verify_answer에서 걸러집니다."}

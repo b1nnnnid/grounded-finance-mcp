@@ -47,3 +47,11 @@ def test_decrease_written_in_words():
     lg = Ledger()
     lg.add("당기순이익 전년 대비 증감률", Decimal("-5.5"), "%", {})
     assert verify("당기순이익은 전년보다 5.5% 줄었습니다.", lg)["passed"]
+
+
+def test_same_value_prefers_context():
+    lg = Ledger()
+    lg.add("영업이익률", Decimal("8.0"), "%", {})
+    lg.add("영업이익 전년 대비 증감률", Decimal("-8.0"), "%", {})
+    r = verify("영업이익은 전년 대비 8.0% 줄었고, 영업이익률은 8.0%입니다.", lg)
+    assert [v["label"] for v in r["verified"]] == ["영업이익 전년 대비 증감률", "영업이익률"]

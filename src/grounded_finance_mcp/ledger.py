@@ -33,6 +33,8 @@ class Mention:
     unit: str  # "원" 또는 "%"
     scale: Decimal  # 표기에 쓴 가장 작은 단위(조, 억, 만, 원 또는 %=1)
     decimals: int  # 그 단위에서 쓴 소수 자릿수
+    start: int = 0  # 답변 문자열 안의 위치(화면 강조 표시용)
+    end: int = 0
 
     def matches(self, value: Decimal) -> bool:
         """원천 값을 답변과 같은 정밀도로 반올림했을 때 답변 숫자와 같으면 일치로 본다."""
@@ -71,7 +73,7 @@ def extract_mentions(text: str) -> list[Mention]:
         num, unit = m.group(1), m.group(2)
         if unit == "%":
             v = Decimal(num.replace(",", ""))
-            mentions.append(Mention(m.group(0), v, "%", Decimal(1), _decimals(num)))
+            mentions.append(Mention(m.group(0), v, "%", Decimal(1), _decimals(num), m.start(), m.end()))
             i += 1
             continue
         # 금액: 단위가 큰 것부터 작은 것 순서로 공백만 사이에 두고 이어지면 합친다
@@ -93,21 +95,37 @@ def extract_mentions(text: str) -> list[Mention]:
         tail = re.match(r"\s*원", text[end:])
         if tail and smallest != "원":
             end += tail.end()
-        mentions.append(Mention(text[start:end], total, "원", UNIT_VALUE[smallest], smallest_dec))
+        mentions.append(Mention(text[start:end], total, "원", UNIT_VALUE[smallest], smallest_dec, start, end))
         i = j
     return mentions
+
+
+def _best_by_context(candidates: list[Evidence], window: str) -> Evidence:
+    """같은 값이 여러 근거에 있을 때(예: 영업이익률 8.0%와 영업이익 증감률 -8.0%), 숫자 바로 앞 문맥에 근거 이름이 더 많이 나오는 쪽을 고른다."""
+    window = re.split(r"[,.\n]", window)[-1]  # 같은 절 안의 문맥만 본다
+
+    def score(e: Evidence) -> int:
+        if e.label in window:
+            return 10
+        words = [w for w in re.split(r"[\s()]+", e.label) if len(w) >= 2]
+        s = sum(w in window for w in words)
+        if "증감률" in e.label and any(k in window for k in ("전년", "대비", "늘", "줄", "증가", "감소")):
+            s += 2
+        return s
+    return max(candidates, key=score)
 
 
 def verify(text: str, ledger: Ledger) -> dict:
     verified, unverified = [], []
     for mention in extract_mentions(text):
-        match = next((e for e in ledger.items()
-                      if e.unit == mention.unit and mention.matches(e.value)), None)
+        candidates = [e for e in ledger.items() if e.unit == mention.unit and mention.matches(e.value)]
+        match = _best_by_context(candidates, text[max(0, mention.start - 30):mention.start]) if candidates else None
+        span = {"text": mention.raw, "start": mention.start, "end": mention.end}
         if match:
-            verified.append({"text": mention.raw, "evidence_id": match.id, "label": match.label,
-                             "source_url": match.source.get("url")})
+            verified.append({**span, "evidence_id": match.id, "label": match.label,
+                             "source_url": match.source.get("url"), "calc": match.source.get("calc")})
         else:
-            unverified.append({"text": mention.raw})
+            unverified.append(span)
     return {
         "passed": not unverified,
         "verified": verified,
